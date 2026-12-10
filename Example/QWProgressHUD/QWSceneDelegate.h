@@ -1,5 +1,5 @@
 //
-//  QWAppDelegate.h
+//  QWSceneDelegate.h
 //  QWProgressHUD
 //
 //  Created by qingwei2013@foxmail.com on 12/25/2020.
@@ -8,7 +8,7 @@
 
 @import UIKit;
 
-@interface QWAppDelegate : UIResponder <UIApplicationDelegate>
+@interface QWSceneDelegate : UIResponder <UIWindowSceneDelegate>
 
 @property (strong, nonatomic) UIWindow *window;
 

@@ -1,6 +1,6 @@
 {
   "name": "QWProgressHUD",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "summary": "QWProgressHUD 一个轻量级的HUD，使用方便快捷",
   "description": "TODO: Add long description of the pod here.",
   "homepage": "https://github.com/qingweiiOS/QWProgressHUD",
@@ -13,10 +13,10 @@
   },
   "source": {
     "git": "https://github.com/qingweiiOS/QWProgressHUD.git",
-    "tag": "0.2.0"
+    "tag": "0.3.1"
   },
   "platforms": {
-    "ios": "9.0"
+    "ios": "15.0"
   },
   "source_files": "QWProgressHUD/Classes/**/*"
 }

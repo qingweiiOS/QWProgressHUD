@@ -7,11 +7,11 @@
 //
 
 @import UIKit;
-#import "QWAppDelegate.h"
 
 int main(int argc, char * argv[])
 {
     @autoreleasepool {
-        return UIApplicationMain(argc, argv, nil, NSStringFromClass([QWAppDelegate class]));
+        //使用 UIScene 生命周期，AppDelegate 由 SceneDelegate 取代
+        return UIApplicationMain(argc, argv, nil, nil);
     }
 }

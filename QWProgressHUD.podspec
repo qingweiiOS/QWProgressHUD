@@ -8,7 +8,7 @@
 
 Pod::Spec.new do |s|
   s.name             = 'QWProgressHUD'
-  s.version          = '0.3.0'
+  s.version          = '0.3.1'
   s.summary          = 'QWProgressHUD 一个轻量级的HUD，使用方便快捷'
 
 # This description is used to generate tags and improve search results.
@@ -28,7 +28,7 @@ TODO: Add long description of the pod here.
   s.source           = { :git => 'https://github.com/qingweiiOS/QWProgressHUD.git', :tag => s.version.to_s }
   # s.social_media_url = 'https://twitter.com/<TWITTER_USERNAME>'
 
-  s.ios.deployment_target = '9.0'
+  s.ios.deployment_target = '15.0'
 
   s.source_files = 'QWProgressHUD/Classes/**/*'
   

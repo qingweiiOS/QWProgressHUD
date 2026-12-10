@@ -24,15 +24,37 @@
  *  延迟执行
  */
 #define GCD_AFTER(TIME,Block) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(TIME* NSEC_PER_SEC)), dispatch_get_main_queue(),Block);
-#define QKEYWINDOW ({\
-UIWindow *keyWindow;\
-if (@available(iOS 13.0, *)) {\
-keyWindow = [[UIApplication sharedApplication].windows firstObject];\
-}else{\
-keyWindow = [[UIApplication sharedApplication] keyWindow];\
-}\
-keyWindow;\
-})
+///获取当前前台 Scene 的 key window（兼容多 Scene / 多窗口）
+static UIWindow *QWKeyWindow(void) {
+    UIWindow *fallbackWindow = nil;
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) {
+            continue;
+        }
+        UIWindowScene *windowScene = (UIWindowScene *)scene;
+        if (windowScene.activationState != UISceneActivationStateForegroundActive &&
+            windowScene.activationState != UISceneActivationStateForegroundInactive) {
+            continue;
+        }
+        for (UIWindow *window in windowScene.windows) {
+            if (window.isKeyWindow) {
+                return window;
+            }
+            if (!fallbackWindow && !window.isHidden) {
+                fallbackWindow = window;
+            }
+        }
+    }
+    return fallbackWindow;
+}
+///保证 UI 操作在主线程执行
+static inline void QWDispatchMain(dispatch_block_t block) {
+    if ([NSThread isMainThread]) {
+        block();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), block);
+    }
+}
 #define QLIGHTColor [UIColor whiteColor]
 #define QDARKColor  [UIColor blackColor]
 ///默认高度宽度
@@ -78,6 +100,8 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
 @property (nonatomic, assign)  QWProgressHUDShowType showType;
 @property (nonatomic, assign)  QWProgressHUDShowType  lastTimeType;
 @property (nonatomic, assign)  BOOL isResetAnimation;
+///每次显示自增，用于识别淡出过程中是否被重新显示
+@property (nonatomic, assign)  NSUInteger showToken;
 @end
 @implementation QWProgressHUD
 
@@ -106,7 +130,9 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
 - (NSTimer *)delayTimer
 {
     if(!_delayTimer){
-        _delayTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:self selector:@selector(checkHiddenTime) userInfo:nil repeats:YES];
+        _delayTimer = [NSTimer timerWithTimeInterval:0.5 target:self selector:@selector(checkHiddenTime) userInfo:nil repeats:YES];
+        //加入 common modes，滚动等 Tracking 模式下也能正常计时
+        [[NSRunLoop mainRunLoop] addTimer:_delayTimer forMode:NSRunLoopCommonModes];
         //暂停
         [_delayTimer setFireDate:[NSDate distantFuture]];
     }
@@ -125,6 +151,15 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
         self.strokeColor = QLIGHTColor;
         self.hudView.backgroundColor = [QDARKColor colorWithAlphaComponent:0.7];
         _blurEffectStyle = UIBlurEffectStyleDark;
+    }
+    //样式切换时同步已绘制图形的颜色与模糊效果
+    self.hudView.effect = [UIBlurEffect effectWithStyle:_blurEffectStyle];
+    if (self.showType == QWProgressHUDProgress || self.showType == QWProgressHUDProgressOrStatus) {
+        //进度 HUD：底环低透明度，进度环使用主题色
+        self.shapeLayer.strokeColor = [self.strokeColor colorWithAlphaComponent:0.3].CGColor;
+        self.progressLayer.strokeColor = self.strokeColor.CGColor;
+    } else {
+        self.shapeLayer.strokeColor = self.strokeColor.CGColor;
     }
 }
 - (void)initUI{
@@ -201,6 +236,8 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
         return;
     }
     [self resetConfig];
+    //同步当前展示类型，避免之后 showError/showSuccess 误判为同一类型而跳过重绘
+    _lastTimeType = _showType;
     _isDisplay = YES;
     _messageStr = msg;
     [self updateMessageUI];
@@ -208,8 +245,16 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
     
 }
 - (void)show{
-    self.center = QKEYWINDOW.center;
-    [QKEYWINDOW addSubview:self];
+    UIWindow *keyWindow = QWKeyWindow();
+    if (!keyWindow) {
+        return;
+    }
+    //标记本次显示，若正处于淡出动画中则中止淡出并恢复透明度
+    _showToken++;
+    [self.layer removeAllAnimations];
+    self.alpha = 1.0;
+    self.center = keyWindow.center;
+    [keyWindow addSubview:self];
 }
 - (void)updateMessageUI{
     self.titleLab.text = self.messageStr;
@@ -235,9 +280,18 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
     
     self.delayTime = 0.0;
     self.lastTimeType = QWProgressHUDNone;
+    self.isDisplay = NO;
+    //立即停止自动消失计时，避免淡出期间重复触发 dismiss
+    [self.delayTimer setFireDate:[NSDate distantFuture]];
+    NSUInteger token = _showToken;
     [UIView animateWithDuration:0.5 animations:^{
         self.alpha = 0.0;
     } completion:^(BOOL finished) {
+        if (token != self.showToken) {
+            //淡出期间又被重新显示，放弃本次清理
+            self.alpha = 1.0;
+            return;
+        }
         self.alpha = 1.0;
         self.transform = CGAffineTransformIdentity;
         if(finished){
@@ -343,10 +397,10 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
     [self.progressLayer removeAllAnimations];
     self.shapeLayer = nil;
     self.progressLayer = nil;
-    //底环
-    self.shapeLayer = [self drawArc:3.0 storkColor:QDARKColor startAngle:-M_PI_2 endAngle:M_PI+M_PI_2];
+    //底环（同主题色低透明度）
+    self.shapeLayer = [self drawArc:3.0 storkColor:[self.strokeColor colorWithAlphaComponent:0.3] startAngle:-M_PI_2 endAngle:M_PI+M_PI_2];
     //进度环
-    self.progressLayer = [self drawArc:4.0 storkColor:QLIGHTColor startAngle:-M_PI_2 endAngle:-M_PI_2+M_PI*2*progress] ;
+    self.progressLayer = [self drawArc:4.0 storkColor:self.strokeColor startAngle:-M_PI_2 endAngle:-M_PI_2+M_PI*2*progress] ;
 }
 - (void)ongoingAnimation{
     CABasicAnimation *animation = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
@@ -369,6 +423,9 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
 }
 
 - (void)checkHiddenTime{
+    if(!self.isDisplay){
+        return;
+    }
     _delayTime+=0.5;
     if(_delayTime>=self.showTime){
         [self dismiss];
@@ -376,44 +433,52 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
 }
 #pragma mark - Public Methods
 + (void)show{
-    [self showStatus:@""];
+    QWDispatchMain(^{
+        [self showStatus:@""];
+    });
 }
 + (void)showStatus:(NSString *)status{
-    [self instance].showType = status.length?QWProgressHUDOngoingOrStatus:QWProgressHUDOngoing;
-    [[self instance] showTitle:status];
-    if([[self instance] isResetAnimation])
-    {
-        [[self instance] drawOngoing];
-    }
-
+    QWDispatchMain(^{
+        [self instance].showType = status.length?QWProgressHUDOngoingOrStatus:QWProgressHUDOngoing;
+        [[self instance] showTitle:status];
+        if([[self instance] isResetAnimation])
+        {
+            [[self instance] drawOngoing];
+        }
+    });
 }
 ///画个✅
 + (void)showSuccess:(NSString *)status{
-    [self showSuccess:status delayDismiss:[self instance].showTime];
+    QWDispatchMain(^{
+        [self showSuccess:status delayDismiss:[self instance].showTime];
+    });
 }
 + (void)showSuccess:(NSString *)status delayDismiss:(NSTimeInterval)delay{
-   
-    [self instance].showType = status.length?QWProgressHUDSuccessOrStatus:QWProgressHUDSuccess ;
-    [[self instance] showTitle:status];
-    if([[self instance] isResetAnimation]) {
-        [[self instance] drawSuccess];
-    }
-    [[self instance] delayDismiss:delay];
-    
+    QWDispatchMain(^{
+        [self instance].showType = status.length?QWProgressHUDSuccessOrStatus:QWProgressHUDSuccess ;
+        [[self instance] showTitle:status];
+        if([[self instance] isResetAnimation]) {
+            [[self instance] drawSuccess];
+        }
+        [[self instance] delayDismiss:delay];
+    });
 }
 ///画个❎
 + (void)showError:(NSString *)status{
-    [self showError:status delayDismiss:[self instance].showTime];
+    QWDispatchMain(^{
+        [self showError:status delayDismiss:[self instance].showTime];
+    });
 }
 + (void)showError:(NSString *)status delayDismiss:(NSTimeInterval)delay{
-    [self instance].showType =  status.length?QWProgressHUDErrorOrStatus:QWProgressHUDError;
-    [[self instance] showTitle:status];
-    if([[self instance] isResetAnimation])
-    {
-        [[self instance] drawError];
-    }
-    [[self instance] delayDismiss:delay];
-
+    QWDispatchMain(^{
+        [self instance].showType =  status.length?QWProgressHUDErrorOrStatus:QWProgressHUDError;
+        [[self instance] showTitle:status];
+        if([[self instance] isResetAnimation])
+        {
+            [[self instance] drawError];
+        }
+        [[self instance] delayDismiss:delay];
+    });
 }
 
 + (void)dismiss{
@@ -421,12 +486,15 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
 }
 
 + (void)dismissDelay:(NSTimeInterval)delay{
-
-    [[self instance] delayDismiss:delay];
+    QWDispatchMain(^{
+        [[self instance] delayDismiss:delay];
+    });
 }
 
 + (void)setProgressStyle:(QWProgressHUDStyle)Style{
-    [[self instance] setHudStyle:Style];
+    QWDispatchMain(^{
+        [[self instance] setHudStyle:Style];
+    });
 }
 
 + (BOOL)isDisplay{
@@ -435,28 +503,35 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
 
 + (void)setShowTime:(NSTimeInterval)showTime{
     if(showTime<=0)showTime = 3;
-    [self instance].showTime = showTime;
+    QWDispatchMain(^{
+        [self instance].showTime = showTime;
+    });
 }
 
 +(void)showProgress:(CGFloat)progress{
     [self showProgress:progress status:@""];
 }
 + (void)showProgress:(CGFloat)progress status:(NSString *)status{
-    [self instance].showType = status.length?QWProgressHUDProgressOrStatus:QWProgressHUDProgress;
     if(progress>1.0)progress = 1.0;
     if(progress<0.0)progress = 0.0;
-    [[self instance] showTitle:status];
-    [[self instance] drawProgress:progress];
-   
+    QWDispatchMain(^{
+        [self instance].showType = status.length?QWProgressHUDProgressOrStatus:QWProgressHUDProgress;
+        [[self instance] showTitle:status];
+        [[self instance] drawProgress:progress];
+    });
 }
 
 + (void)showMessage:(NSString *)status{
-    [self showMessage:status delayDismiss:[self instance].showTime];
+    QWDispatchMain(^{
+        [self showMessage:status delayDismiss:[self instance].showTime];
+    });
 }
 ///显示一段文字
 + (void)showMessage:(NSString *)status delayDismiss:(NSTimeInterval)delay{
-    [self instance].showType = QWProgressHUDMessage;
-    [[self instance] showMessage:status];
-    [[self instance] delayDismiss:delay];
+    QWDispatchMain(^{
+        [self instance].showType = QWProgressHUDMessage;
+        [[self instance] showMessage:status];
+        [[self instance] delayDismiss:delay];
+    });
 }
 @end
