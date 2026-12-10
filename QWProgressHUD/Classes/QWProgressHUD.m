@@ -20,10 +20,6 @@
  */
 
 #import "QWProgressHUD.h"
-/**
- *  延迟执行
- */
-#define GCD_AFTER(TIME,Block) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(TIME* NSEC_PER_SEC)), dispatch_get_main_queue(),Block);
 ///获取当前前台 Scene 的 key window（兼容多 Scene / 多窗口）
 static UIWindow *QWKeyWindow(void) {
     UIWindow *fallbackWindow = nil;
@@ -61,8 +57,6 @@ static inline void QWDispatchMain(dispatch_block_t block) {
 #define HUDWIDTH 80
 ///最大宽度
 #define MAXWIDTH 200
-#define kQSCREEN_H ([UIScreen mainScreen].bounds.size.height)
-#define kQSCREEN_W ([UIScreen mainScreen].bounds.size.width)
 
 typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
     ///无
@@ -90,7 +84,6 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
 @property (assign, nonatomic)  UIBlurEffectStyle blurEffectStyle;
 @property (nonatomic, strong)  CAShapeLayer *shapeLayer,*progressLayer;
 @property (nonatomic, copy)    NSString *messageStr;
-@property (nonatomic, assign)  QWProgressHUDStyle hudStyle;
 @property (nonatomic, strong)  UIColor * strokeColor;
 @property (nonatomic, assign)  NSTimeInterval showTime;
 @property (nonatomic, assign)  CGFloat radius;
@@ -139,8 +132,7 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
     return _delayTimer;
 }
 - (void)setHudStyle:(QWProgressHUDStyle)hudStyle{
-    _hudStyle = hudStyle;
-    if(_hudStyle == QWProgressHUDStyleLight){
+    if(hudStyle == QWProgressHUDStyleLight){
         //背景和内容相反
         self.titleLab.textColor = QDARKColor;
         self.strokeColor = QDARKColor;
