@@ -52,7 +52,7 @@
     [QWProgressHUD showError:@"error" delayDismiss:1.0];
 }
 - (IBAction)action_showMessage:(id)sender {
-    [QWProgressHUD showMessage:@"message"];
+    [QWProgressHUD showMessage:@"message" position:QWProgressHUDMessagePositionBottom];
 }
 - (IBAction)action_showMessageDelay:(id)sender {
     [QWProgressHUD showMessage:@"message" delayDismiss:2.0];

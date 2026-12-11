@@ -57,6 +57,8 @@ static inline void QWDispatchMain(dispatch_block_t block) {
 #define HUDWIDTH 80
 ///最大宽度
 #define MAXWIDTH 200
+///消息提示距安全区的边距
+#define MESSAGEMARGIN 20
 
 typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
     ///无
@@ -92,6 +94,8 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
 @property (nonatomic, assign)  NSTimeInterval delayTime;
 @property (nonatomic, assign)  QWProgressHUDShowType showType;
 @property (nonatomic, assign)  QWProgressHUDShowType  lastTimeType;
+///文字提示的显示位置
+@property (nonatomic, assign)  QWProgressHUDMessagePosition messagePosition;
 @property (nonatomic, assign)  BOOL isResetAnimation;
 ///每次显示自增，用于识别淡出过程中是否被重新显示
 @property (nonatomic, assign)  NSUInteger showToken;
@@ -245,8 +249,21 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
     _showToken++;
     [self.layer removeAllAnimations];
     self.alpha = 1.0;
-    self.center = keyWindow.center;
+    self.center = [self centerInWindow:keyWindow];
     [keyWindow addSubview:self];
+}
+///根据提示位置计算在窗口中的中心点
+- (CGPoint)centerInWindow:(UIWindow *)window{
+    CGFloat width = window.bounds.size.width;
+    CGFloat height = window.bounds.size.height;
+    if (_showType == QWProgressHUDMessage && _messagePosition != QWProgressHUDMessagePositionCenter) {
+        UIEdgeInsets safeArea = window.safeAreaInsets;
+        if (_messagePosition == QWProgressHUDMessagePositionTop) {
+            return CGPointMake(width/2, safeArea.top + self.bounds.size.height/2 + MESSAGEMARGIN);
+        }
+        return CGPointMake(width/2, height - safeArea.bottom - self.bounds.size.height/2 - MESSAGEMARGIN);
+    }
+    return CGPointMake(width/2, height/2);
 }
 - (void)updateMessageUI{
     self.titleLab.text = self.messageStr;
@@ -522,6 +539,21 @@ typedef NS_ENUM(NSInteger, QWProgressHUDShowType) {
 + (void)showMessage:(NSString *)status delayDismiss:(NSTimeInterval)delay{
     QWDispatchMain(^{
         [self instance].showType = QWProgressHUDMessage;
+        [self instance].messagePosition = QWProgressHUDMessagePositionCenter;
+        [[self instance] showMessage:status];
+        [[self instance] delayDismiss:delay];
+    });
+}
+///显示一段文字（指定位置）
++ (void)showMessage:(NSString *)status position:(QWProgressHUDMessagePosition)position{
+    QWDispatchMain(^{
+        [self showMessage:status position:position delayDismiss:[self instance].showTime];
+    });
+}
++ (void)showMessage:(NSString *)status position:(QWProgressHUDMessagePosition)position delayDismiss:(NSTimeInterval)delay{
+    QWDispatchMain(^{
+        [self instance].showType = QWProgressHUDMessage;
+        [self instance].messagePosition = position;
         [[self instance] showMessage:status];
         [[self instance] delayDismiss:delay];
     });

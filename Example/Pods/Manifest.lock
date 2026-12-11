@@ -1,5 +1,5 @@
 PODS:
-  - QWProgressHUD (0.3.1)
+  - QWProgressHUD (0.4.0)
 
 DEPENDENCIES:
   - QWProgressHUD (from `../`)
@@ -9,7 +9,7 @@ EXTERNAL SOURCES:
     :path: "../"
 
 SPEC CHECKSUMS:
-  QWProgressHUD: 0a080adaa9a7e1a49622a35c0ad70484bd33db07
+  QWProgressHUD: 6a8e30268c7824a8f547ba47b85f4379c425812c
 
 PODFILE CHECKSUM: ca4a9ae3f155296979c7f1a003a312151bfc4ecb
 

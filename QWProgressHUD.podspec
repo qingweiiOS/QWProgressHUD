@@ -8,7 +8,7 @@
 
 Pod::Spec.new do |s|
   s.name             = 'QWProgressHUD'
-  s.version          = '0.3.1'
+  s.version          = '0.4.0'
   s.summary          = 'QWProgressHUD 一个轻量级的HUD，使用方便快捷'
 
 # This description is used to generate tags and improve search results.

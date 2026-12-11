@@ -27,6 +27,16 @@ typedef NS_ENUM(NSInteger, QWProgressHUDStyle) {
     ///黑
     QWProgressHUDStyleDark,
 };
+
+///消息提示位置
+typedef NS_ENUM(NSInteger, QWProgressHUDMessagePosition) {
+    ///居中（默认）
+    QWProgressHUDMessagePositionCenter = 0,
+    ///顶部（安全区下方）
+    QWProgressHUDMessagePositionTop,
+    ///底部（安全区上方）
+    QWProgressHUDMessagePositionBottom,
+};
 NS_ASSUME_NONNULL_BEGIN
 
 @interface QWProgressHUD : UIView
@@ -59,6 +69,10 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)showError:(NSString *)status delayDismiss:(NSTimeInterval)delay;
 ///显示一段文字
 + (void)showMessage:(NSString *)status delayDismiss:(NSTimeInterval)delay;
+///显示一段文字（指定位置）
++ (void)showMessage:(NSString *)status position:(QWProgressHUDMessagePosition)position;
+///显示一段文字（指定位置和显示时长）
++ (void)showMessage:(NSString *)status position:(QWProgressHUDMessagePosition)position delayDismiss:(NSTimeInterval)delay;
 
 ///进度条
 + (void)showProgress:(CGFloat)progress status:(NSString *)status;
